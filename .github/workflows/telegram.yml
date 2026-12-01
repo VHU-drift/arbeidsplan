@@ -1,0 +1,51 @@
+name: Send plan til Telegram
+
+on:
+  push:
+    branches: [main]
+    paths: [plan.json]
+  workflow_dispatch: {}
+
+concurrency:
+  group: telegram
+  cancel-in-progress: true
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PLAN_KODE: ${{ secrets.PLAN_KODE }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+    steps:
+      - name: Sjekk at hemmelighetene finnes
+        id: sjekk
+        run: |
+          if [ -z "$PLAN_KODE" ] || [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "::warning::Mangler PLAN_KODE, TELEGRAM_BOT_TOKEN eller TELEGRAM_CHAT_ID – hopper over sending."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.sjekk.outputs.ok == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.sjekk.outputs.ok == 'true'
+        with:
+          node-version: 20
+
+      - name: Installer Playwright
+        if: steps.sjekk.outputs.ok == 'true'
+        run: |
+          npm install --no-save playwright@1.49.1
+          npx playwright install --with-deps chromium
+
+      - name: Ta bilde og send
+        if: steps.sjekk.outputs.ok == 'true'
+        run: |
+          python3 -m http.server 8765 >/dev/null 2>&1 &
+          sleep 2
+          node verktoy/telegram-bilde.js
